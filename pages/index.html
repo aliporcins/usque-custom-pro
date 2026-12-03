@@ -316,6 +316,11 @@
         <input id="customEndpoint" placeholder="IP、IPv6 或域名">
       </label>
 
+      <label class="switch-pro"><input id="thirdPartyEnabled" type="checkbox"><span>启用第三方端点（opt-in）</span></label>
+
+      <div id="thirdPartyWarn" class="hidden">⚠️ 第三方端点由网友投稿、非 Cloudflare 官方，流量会经过第三方服务器，有隐私安全风险，只建议有需要时开启。来源：masque.pages.dev 公布的订阅列表。</div>
+      <label id="thirdPartySubWrap" class="hidden"><span>三方端点订阅链接</span><input id="thirdPartySubUrl" value="https://masque.pages.dev/endpoint/3rd/warp-ipv4.txt,https://masque.pages.dev/endpoint/3rd/warp-ipv6.txt"></label>
+
       <label>
         <span>端口</span>
         <select id="portPreset">
@@ -372,6 +377,14 @@
       <label id="sniCandidatesWrap" class="hidden">
         <span>SNI 候选（逗号分隔）</span>
         <input id="sniCandidates" value="www.microsoft.com,www.wikipedia.org,www.cloudflare.com,speed.cloudflare.com,cdn.jsdelivr.net">
+      </label>
+
+      <label id="sniRotateModeWrap" class="hidden">
+        <span>轮换方式</span>
+        <select id="sniRotateMode">
+          <option value="sequential">顺序轮换（默认）</option>
+          <option value="random">随机组合</option>
+        </select>
       </label>
 
       <label>
@@ -791,13 +804,19 @@
         <span class="format-icon">⚡</span><strong>Clash / Mihomo</strong><small>全平台 · 智能分流</small>
       </button>
       <button id="fmtShadowrocket" class="format-card" disabled>
-        <span class="format-icon">🚀</span><strong>小火箭 iOS</strong><small>Shadowrocket 2.2.90+</small>
+        <span class="format-icon">🚀</span><strong>小火箭 iOS</strong><small>masque:// 链接 · 2.2.90+</small>
       </button>
       <button id="fmtSingbox" class="format-card" disabled>
         <span class="format-icon">🧩</span><strong>sing-box</strong><small>官方版兼容桥接</small>
       </button>
       <button id="fmtVless" class="format-card" disabled>
         <span class="format-icon">🔗</span><strong>VLESS</strong><small>本地桥接格式</small>
+      </button>
+      <button id="fmtXray" class="format-card" disabled>
+        <span class="format-icon">🌀</span><strong>Xray</strong><small>v2rayN / v2rayNG · 最新版</small>
+      </button>
+      <button id="fmtHiddify" class="format-card" disabled>
+        <span class="format-icon">🛡️</span><strong>Hiddify</strong><small>Hiddify v5.5.5+</small>
       </button>
     </div>
 
