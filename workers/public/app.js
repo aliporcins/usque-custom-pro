@@ -164,7 +164,7 @@ function parseUsque(text){
 }
 function enableOutputs(){
  $("subQrArea")?.classList.remove("hidden");
- ["fmtNative","fmtClash","fmtShadowrocket","fmtSingbox","fmtVless"].forEach(id=>$(id).disabled=false);
+ ["fmtNative","fmtClash","fmtShadowrocket","fmtSingbox","fmtVless","fmtXray","fmtHiddify"].forEach(id=>$(id).disabled=false);
  ["downloadOriginal","showNative","copyNative","downloadNative2"].forEach(id=>$(id).disabled=false);
 }
 function nativeLoaded(label){
@@ -277,15 +277,15 @@ function dedupePairs(pairs){
    const key=`${server.toLowerCase()}|${port}`;
    if(seen.has(key))continue;
    seen.add(key);
-   out.push([server,port]);
+   out.push(pair.length>2?[server,port,pair[2]]:[server,port]);
  }
  return out;
 }
 
-function stableShuffle(arr){
+function stableShuffle(arr,seedSuffix=""){
  const out=[...arr];
  let seed=2166136261>>>0;
- const material=String($("profileName")?.value||"MASQUE-Pro")+"|"+String($("nodeTag")?.value||"CDN");
+ const material=String($("profileName")?.value||"MASQUE-Pro")+"|"+String($("nodeTag")?.value||"CDN")+seedSuffix;
  for(let i=0;i<material.length;i++){
    seed^=material.charCodeAt(i);
    seed=Math.imul(seed,16777619)>>>0;
@@ -361,7 +361,7 @@ function connectionPairs(){
  const target=targetNodeCount();
 
  if(net==="h2"){
-   return h2ConnectionPairs(target,build);
+   return withThirdParty(h2ConnectionPairs(target,build));
  }
 
  let pairs=[];
@@ -395,7 +395,55 @@ function connectionPairs(){
  if(build==="shuffle")pairs=stableShuffle(pairs);
 
  // 不复制相同 Endpoint:Port 来伪造节点。
- return pairs.slice(0,target);
+ return withThirdParty(pairs.slice(0,target));
+}
+// 第三方端点（opt-in，默认关闭）：仅在开关开启且池非空时，在官方
+// pairs 之后追加（上限 20 条），每条带第三元素标记 1；官方 pairs
+// 保持两元素。追加后再次去重（官方优先，重复的三方条目被丢弃）。
+// 第三方端点（opt-in，默认关闭）：仅在开关开启且池非空时，在官方
+// pairs 之后追加（上限 20 条），每条带第三元素标记 1；官方 pairs
+// 保持两元素。追加后再次去重（官方优先，重复的三方条目被丢弃）。
+function withThirdParty(pairs){
+ if(!$("thirdPartyEnabled")?.checked||!thirdPartyPool.length)return pairs;
+ const extra=thirdPartyPool.slice(0,20).map(p=>[p[0],p[1],1]);
+ return dedupePairs([...pairs,...extra]);
+}
+// 第三方端点池（opt-in，默认关闭）：只在开关开启时才从订阅链接拉取。
+// zt-* 是 ZeroTrust 端点，需 ZeroTrust 账号，本站只注册 WARP 账号，排除。
+let thirdPartyPool=[];
+function parseThirdParty(text){
+ const pairs=[],errors=[];
+ String(text||"").split(/\r?\n/).forEach((raw,idx)=>{
+  const line=raw.trim();
+  if(!line||line.startsWith("#"))return;
+  const addr=(line.split("@")[0]||"").trim();
+  let m=addr.match(/^\[([^\]]+)\]:(\d+)$/);
+  if(m){pairs.push([m[1],Number(m[2])]);return;}
+  m=addr.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/);
+  if(m){pairs.push([m[1],Number(m[2])]);return;}
+  errors.push(`第 ${idx+1} 行无法解析：${line}`);
+ });
+ return {pairs,errors};
+}
+async function loadThirdPartyPool(){
+ const urls=String($("thirdPartySubUrl")?.value||"").split(",").map(s=>s.trim()).filter(Boolean);
+ thirdPartyPool=[];
+ for(const url of urls){
+  try{
+   const res=await fetch(url,{cache:"no-store"});
+   if(!res.ok)throw new Error("HTTP "+res.status);
+   const {pairs,errors}=parseThirdParty(await res.text());
+   if(errors.length)console.warn("三方端点解析跳过",errors);
+   thirdPartyPool.push(...pairs);
+  }catch(e){
+   thirdPartyPool=[];
+   const el=$("poolStatus");if(el)el.textContent="三方端点拉取失败："+String((e&&e.message)||e);
+   updateEstimate();
+   return;
+  }
+ }
+ thirdPartyPool=dedupePairs(thirdPartyPool);
+ updateEstimate();
 }
 function nodeName(server,port,i){
  const tag=$("nodeTag").value.trim()||"CDN",mode=$("nodeNaming").value;
@@ -403,6 +451,9 @@ function nodeName(server,port,i){
  if(mode==="short")return `${server}:${port}`;
  return `${tag} | ${server} | ${port}`;
 }
+function isV6(s){return String(s||"").includes(":");}
+// 节点显示名：pair 第三元素为 1 时是第三方端点，加 3RD 标记。
+function pairNodeName(pair,i){return nodeName(pair[0],pair[1],i)+(pair[2]?" 3RD":"");}
 function innerIps(){
  const mode=$("innerIpMode").value;
  if(mode==="custom")return {v4:cidr4($("customInner4").value.trim()),v6:cidr6($("customInner6").value.trim())};
@@ -417,8 +468,11 @@ function opts(){
    $("freeUS").checked?"US":"",$("freeJP").checked?"JP":"",$("freeSG").checked?"SG":"",
    $("freeHK").checked?"HK":"",$("freeTW").checked?"TW":"",$("freeKR").checked?"KR":""
  ].filter(Boolean);
+ const sniList=parseSniList();
+ const sniMode=$("sniRotateMode")?.value||"sequential";
+ const sniOrder=(sniMode==="random"&&sniList.length>1)?stableShuffle(sniList,"|sni-random"):sniList;
  return {
-  sni:selectedSni(),sniList:parseSniList(),dns:selectedDns(),mtu:selectedMtu(),network:$("networkMode").value,
+  sni:selectedSni(),sniList,sniMode,sniOrder,dns:selectedDns(),mtu:selectedMtu(),network:$("networkMode").value,
   stack:$("stackMode").value,cc:$("ccMode").value,outerCc:$("outerCc").value,bbrProfile:$("bbrProfile").value,
   handshake:Number($("handshakeTimeout").value)||0,udp:$("udpForward").checked,remoteDns:$("remoteDns").checked,
   autoSelect:$("autoSelect").checked,icons:$("showIcons").checked,adBlock:$("adBlock").checked,
@@ -538,7 +592,7 @@ function makeNode(a,name,server,port,o,idx=0){
  );
  if(ips.v4)a.push(`    ip: ${q(ips.v4)}`);
  if(ips.v6)a.push(`    ipv6: ${q(ips.v6)}`);
- const nodeSni=(o.sniList&&o.sniList.length>1)?o.sniList[idx%o.sniList.length]:o.sni;
+ const nodeSni=(o.sniOrder&&o.sniOrder.length>1)?o.sniOrder[idx%o.sniOrder.length]:o.sni;
  a.push(`    mtu: ${o.mtu}`,`    udp: ${bool(udp)}`,`    sni: ${q(nodeSni)}`);
  if(o.network!=="quic")a.push(`    network: ${o.network}`);
  a.push("    ip-stack:",`      mode: ${o.stack}`,`      congestion-controller: ${o.cc}`);
@@ -774,7 +828,7 @@ function buildEndpointSubgroups(names){
  if(!groups.length)return {groups:[],singles:names};
  return {groups,singles};
 }
-function clashGroupsAndRules(names,o){
+function clashGroupsAndRules(names,o,thirdNames=[]){
  const a=["","proxy-groups:"];
  const freeOn=o.freeEnabled&&(o.freeCountries.length>0||(o.freeCustomSources||[]).length>0);
 
@@ -798,6 +852,19 @@ function clashGroupsAndRules(names,o){
   appendRawNodes(a,epSub.singles);
  }else{
   appendRawNodes(a,names);
+ }
+
+ // 第三方端点单独成组，不混入官方组。
+ if(thirdNames.length){
+  groupHeader(a,"🌐 三方端点","url-test");
+  a.push(
+   "    hidden: true",
+   `    url: ${q(o.healthUrl)}`,
+   `    interval: ${Number(o.healthInterval)||300}`,
+   `    tolerance: ${Number(o.tolerance)||50}`,
+   "    timeout: 3000","    lazy: true","    max-failed-times: 2","    proxies:"
+  );
+  appendRawNodes(a,thirdNames);
  }
 
  groupHeader(a,"🌎 WARP可手动");
@@ -879,6 +946,7 @@ function clashGroupsAndRules(names,o){
  if(freeOn)appendCountryChoices(a,o);
  if(freeOn)a.push('      - "🌍 免费落地可手动"');
  if(o.chain)a.push('      - "⛓ 链式出口"');
+ if(thirdNames.length)a.push('      - "🌐 三方端点"');
  a.push('      - "🌎 WARP可手动"','      - "🚀 WARP自动"',"      - DIRECT");
 
  groupHeader(a,"🎯 全球直连");
@@ -1087,8 +1155,13 @@ function buildClash(){
   "  nameserver:","    - https://doh.pub/dns-query","    - https://dns.alidns.com/dns-query",
   "","proxies:"
  );
- currentPairServers=pairs.map(p=>String(p[0]));
- pairs.forEach(([server,port],i)=>{const n=nodeName(server,port,i);names.push(n);makeNode(a,n,server,port,o,i)});
+ currentPairServers=pairs.filter(p=>!p[2]).map(p=>String(p[0]));
+ const thirdNames=[];
+ pairs.forEach((pair,i)=>{
+   const n=pairNodeName(pair,i);
+   if(pair[2])thirdNames.push(n);else names.push(n);
+   makeNode(a,n,pair[0],pair[1],o,i);
+ });
  if(o.chain){
   a.push(`  - name: "⛓ 链式出口"`,`    type: ${o.chain.type}`,`    server: ${q(o.chain.host)}`,`    port: ${o.chain.port}`);
   if(o.chain.user)a.push(`    username: ${q(o.chain.user)}`);
@@ -1096,21 +1169,97 @@ function buildClash(){
   a.push('    dialer-proxy: "WARP中转"');
  }
  appendFreeProviders(a,o);
- a.push(...clashGroupsAndRules(names,o));
+ a.push(...clashGroupsAndRules(names,o,thirdNames));
  return a.join("\n");
 }
 
+function buildXray(){
+ const o=opts(),pairs=connectionPairs();
+ const outbounds=pairs.map((a,i)=>{
+  const nodeSni=(o.sniOrder&&o.sniOrder.length>1)?o.sniOrder[i%o.sniOrder.length]:o.sni;
+  const tag=pairNodeName(a,i);
+  const alpn=o.network==="h2"?["h2"]:["h3"];
+  const warpAddr=[cidr4(source.ipv4),cidr6(source.ipv6)].filter(Boolean);
+  return {
+   protocol:"masque",tag,
+   settings:{address:a[0],port:Number(a[1]),remoteDNS:["1.1.1.1","2606:4700:4700::1111"]},
+   streamSettings:{
+    method:"masque",
+    masqueSettings:{host:nodeSni,warp:{privateKey:source.private_key,publicKey:pemBody(source.endpoint_pub_key),address:warpAddr}},
+    security:"tls",
+    tlsSettings:{serverName:nodeSni,alpn}
+   },
+   // Xray 官方文档：MASQUE 出站不支持 Mux，必须明确关闭。
+   mux:{enabled:false}
+  };
+ });
+ outbounds.push({protocol:"direct",tag:"direct"},{protocol:"blackhole",tag:"block"});
+ return JSON.stringify({
+  log:{loglevel:"warning"},
+  inbounds:[
+   {protocol:"socks",tag:"socks-in",listen:"127.0.0.1",port:10808},
+   {protocol:"http",tag:"http-in",listen:"127.0.0.1",port:10809}
+  ],
+  outbounds,
+  routing:{domainStrategy:"IPIfNonMatch",rules:[
+   {ip:["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8","::1/128","fc00::/7","fe80::/10"],outboundTag:"direct"},
+   {domain:["geosite:cn"],outboundTag:"direct"},
+   {ip:["geoip:cn","geoip:private"],outboundTag:"direct"}
+  ]},
+  dns:{servers:["1.1.1.1","8.8.8.8"]}
+ },null,2);
+}
+
+function buildHiddify(){
+ const o=opts(),pairs=connectionPairs();
+ const tags=pairs.map((a,i)=>pairNodeName(a,i));
+ const outbounds=pairs.map((a,i)=>{
+  const nodeSni=(o.sniOrder&&o.sniOrder.length>1)?o.sniOrder[i%o.sniOrder.length]:o.sni;
+  const vhttp=o.network==="h2"?"h2":o.network==="quic"?"h3":"auto";
+  const device={private_key:source.private_key,endpoint_public_key:pemBody(source.endpoint_pub_key)};
+  if(source.ipv4)device.ipv4=source.ipv4;
+  if(source.ipv6)device.ipv6=source.ipv6;
+  if(isV6(a[0]))device.endpoint_v6=`${a[0]}:${a[1]}`;else device.endpoint_v4=`${a[0]}:${a[1]}`;
+  if(source.endpoint_h2_v4)device.endpoint_h2_v4=source.endpoint_h2_v4;
+  if(source.endpoint_h2_v6)device.endpoint_h2_v6=source.endpoint_h2_v6;
+  device.id=source.id;device.license=source.license;
+  return {type:"masque",tag:tags[i],vhttp,server_name:nodeSni,device,scanner:{enabled:true},mtu:o.mtu};
+ });
+ outbounds.push(
+  {type:"selector",tag:"🚀 节点选择",outbounds:[...tags,"direct"]},
+  {type:"direct",tag:"direct"},
+  {type:"block",tag:"block"}
+ );
+ return JSON.stringify({
+  log:{level:"info"},
+  dns:{servers:[{tag:"dns-remote",address:"https://1.1.1.1/dns-query"}],final:"dns-remote"},
+  inbounds:[{type:"mixed",tag:"mixed-in",listen:"127.0.0.1",listen_port:10808}],
+  outbounds,
+  route:{rules:[{ip_cidr:["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8"],outbound:"direct"}],final:"🚀 节点选择"}
+ },null,2);
+}
+
 function buildShadowrocket(){
- // Shadowrocket 2.2.90+ supports MASQUE and has improved Clash parsing.
- // Use a compact Clash-compatible YAML to avoid relying on undocumented native line syntax.
- const o=opts(),pairs=connectionPairs(),names=[];
- const a=[`# ${o.profile} - Shadowrocket 2.2.90+ MASQUE (Clash-compatible YAML)`,
- "mixed-port: 7890","mode: rule","ipv6: true","","proxies:"];
- currentPairServers=pairs.map(p=>String(p[0]));
- pairs.forEach(([server,port],i)=>{const n=nodeName(server,port,i);names.push(n);makeNode(a,n,server,port,o,i)});
- a.push("","proxy-groups:",'  - name: "PROXY"',"    type: select","    proxies:");
- names.forEach(n=>a.push(`      - ${q(n)}`));a.push("      - DIRECT","","rules:","  - GEOIP,CN,DIRECT","  - MATCH,PROXY","");
- return a.join("\n");
+ // 每节点一条 masque:// 链接（hiddify/ray2sing 公开格式），仅支持
+ // Shadowrocket 2.2.90 之后的新版本。
+ const o=opts(),pairs=connectionPairs();
+ return pairs.map((pair,i)=>{
+  const nodeSni=(o.sniOrder&&o.sniOrder.length>1)?o.sniOrder[i%o.sniOrder.length]:o.sni;
+  const transport=o.network==="h2"?"h2":"h3";
+  const p=new URLSearchParams();
+  p.set("key",source.private_key);
+  p.set("peer",pemBody(source.endpoint_pub_key));
+  if(source.ipv4)p.set("addr",source.ipv4);
+  if(source.ipv6)p.set("addr6",source.ipv6);
+  const host=isV6(pair[0])?`[${pair[0]}]:${pair[1]}`:`${pair[0]}:${pair[1]}`;
+  if(isV6(pair[0]))p.set("endpoint6",host);else p.set("endpoint",host);
+  // H2 节点显式指定 cfdef，否则客户端会用 Cloudflare 默认 H2 端点。
+  if(transport==="h2")p.set("cfdef",host);
+  p.set("transport",transport);
+  p.set("sni",nodeSni);
+  p.set("mtu",String(o.mtu));
+  return `masque://${encodeURIComponent(source.id)}?${p.toString()}#${encodeURIComponent(pairNodeName(pair,i))}`;
+ }).join("\n")+"\n";
 }
 
 function singRuleSet(tag,kind="geosite"){
@@ -1198,7 +1347,7 @@ function setFormat(fmt){
  if(!source)return;
  currentFormat=fmt;helperText="";resetSubQr();updateSubNativeWarn();
  document.querySelectorAll(".format-card").forEach(x=>x.classList.remove("active"));
- ({native:"fmtNative",clash:"fmtClash",shadowrocket:"fmtShadowrocket",singbox:"fmtSingbox",vless:"fmtVless"}[fmt]&&$(({native:"fmtNative",clash:"fmtClash",shadowrocket:"fmtShadowrocket",singbox:"fmtSingbox",vless:"fmtVless"})[fmt]).classList.add("active"));
+ ({native:"fmtNative",clash:"fmtClash",shadowrocket:"fmtShadowrocket",singbox:"fmtSingbox",vless:"fmtVless",xray:"fmtXray",hiddify:"fmtHiddify"}[fmt]&&$(({native:"fmtNative",clash:"fmtClash",shadowrocket:"fmtShadowrocket",singbox:"fmtSingbox",vless:"fmtVless",xray:"fmtXray",hiddify:"fmtHiddify"})[fmt]).classList.add("active"));
  $("downloadHelper").className="hidden";$("downloadVlessBat").className="hidden";$("runGuide").className="run-guide hidden";hideNotice();
 
  if(fmt==="native"){
@@ -1214,8 +1363,16 @@ function setFormat(fmt){
   );
  }
  if(fmt==="shadowrocket"){
-  $("outputTitle").textContent="小火箭 / Shadowrocket 2.2.90+";$("outputDesc").textContent="MASQUE H3/H2 + Clash 兼容 YAML。";
-  $("mainOutput").value=buildShadowrocket();setNotice("<b>Shadowrocket 2.2.90+：</b>当前版本已加入 MASQUE outbound（H3/H2）和自定义 SNI。这里导出简化 Clash-compatible YAML，减少 Mihomo 专属 rule-provider 兼容问题。","ok");
+  $("outputTitle").textContent="小火箭 / Shadowrocket 2.2.90+";$("outputDesc").textContent="每节点一条 masque:// 链接，仅支持 Shadowrocket 2.2.90+。";
+  $("mainOutput").value=buildShadowrocket();setNotice("<b>Shadowrocket 2.2.90+：</b>每节点一条 masque:// 链接。仅支持小火箭 v2.2.90 之后的新版本。","ok");
+ }
+ if(fmt==="xray"){
+  $("outputTitle").textContent="Xray MASQUE 配置";$("outputDesc").textContent=`${connectionPairs().length} 个 MASQUE 节点；需支持 MASQUE 出站的最新版 Xray 内核（v2rayN / v2rayNG / Throne）。`;
+  $("mainOutput").value=buildXray();setNotice("<b>Xray：</b>需支持 MASQUE 出站的最新版 Xray 内核。MASQUE 出站不支持 Mux，已明确关闭。","ok");
+ }
+ if(fmt==="hiddify"){
+  $("outputTitle").textContent="Hiddify MASQUE 配置";$("outputDesc").textContent=`${connectionPairs().length} 个 MASQUE 节点；仅适用 Hiddify v5.5.5+。`;
+  $("mainOutput").value=buildHiddify();setNotice("<b>Hiddify v5.5.5+：</b>仅适用 Hiddify v5.5.5 之后的新版本。","ok");
  }
  if(fmt==="singbox"){
   $("outputTitle").textContent="sing-box 官方版兼容配置";$("outputDesc").textContent="sing-box → 本机 Usque SOCKS5 → WARP MASQUE。";
@@ -1349,10 +1506,14 @@ function syncConditional(){
  $("customInner4Wrap").className=ci?"":"hidden";$("customInner6Wrap").className=ci?"":"hidden";
  $("customMtuWrap").className=$("mtuPreset").value==="custom"?"":"hidden";
  $("customNodeCountWrap").className=$("nodeCountMode").value==="custom"?"":"hidden";
+ $("sniRotateModeWrap")?.classList.toggle("hidden",!$("sniRotate")?.checked);
+ const tpOn=$("thirdPartyEnabled")?.checked;
+ $("thirdPartyWarn")?.classList.toggle("hidden",!tpOn);
+ $("thirdPartySubWrap")?.classList.toggle("hidden",!tpOn);
  if($("networkMode").value==="h3-l4proxy")$("udpForward").checked=false;
 }
 
-const selectSettingIds=["freeEgressEnabled","freeUseWarp","freeScope","freeProtocolMode","freeMultiSource","freeUS","freeJP","freeSG","freeHK","freeTW","freeKR","customIpRoutingEnabled","endpointPreset","portPreset","sniPreset","dnsPreset","innerIpMode","networkMode","stackMode","ccMode","outerCc","bbrProfile","mtuPreset","handshakeTimeout","ruleMode","healthUrl","healthInterval","healthTolerance","aiHealthMode","chatgptRouteMode","otherAiRouteMode","chatgptDirectFallback","egressCountry1","egressCountry2","egressCountry3","egressChatgptFirst","egressApplyAll","enableControllerApi","nodeCountMode","nodeBuildMode","nodeNaming","udpForward","remoteDns","autoSelect","showIcons","adBlock","includeTestEndpoints","dedupeNodes","h2ExtendedPool"];
+const selectSettingIds=["freeEgressEnabled","freeUseWarp","freeScope","freeProtocolMode","freeMultiSource","freeUS","freeJP","freeSG","freeHK","freeTW","freeKR","customIpRoutingEnabled","endpointPreset","portPreset","sniPreset","dnsPreset","innerIpMode","networkMode","stackMode","ccMode","outerCc","bbrProfile","mtuPreset","handshakeTimeout","ruleMode","healthUrl","healthInterval","healthTolerance","aiHealthMode","chatgptRouteMode","otherAiRouteMode","chatgptDirectFallback","egressCountry1","egressCountry2","egressCountry3","egressChatgptFirst","egressApplyAll","enableControllerApi","nodeCountMode","nodeBuildMode","nodeNaming","udpForward","remoteDns","autoSelect","showIcons","adBlock","includeTestEndpoints","dedupeNodes","h2ExtendedPool","sniRotateMode"];
 selectSettingIds.forEach(id=>$(id).addEventListener("change",()=>{
  syncConditional();updateEstimate();
  if(id==="chatgptRouteMode"||id==="otherAiRouteMode")updateChatgptRouteHint();
@@ -1417,7 +1578,9 @@ $("fmtClash").addEventListener("click",()=>{try{setFormat("clash");toast(`Clash 
 $("fmtShadowrocket").addEventListener("click",()=>{try{setFormat("shadowrocket");toast(`Shadowrocket 配置已生成，共 ${connectionPairs().length} 个节点。`,"success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
 $("fmtSingbox").addEventListener("click",()=>{try{setFormat("singbox");toast("sing-box 兼容配置已生成。","success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
 $("fmtVless").addEventListener("click",()=>{try{setFormat("vless");toast("VLESS 本地桥接配置已生成。","success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
-const PANEL_VERSION="6.29";
+$("fmtXray").addEventListener("click",()=>{try{setFormat("xray");toast(`Xray 配置已生成，共 ${connectionPairs().length} 个节点。`,"success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
+$("fmtHiddify").addEventListener("click",()=>{try{setFormat("hiddify");toast(`Hiddify 配置已生成，共 ${connectionPairs().length} 个节点。`,"success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
+const PANEL_VERSION="6.30";
 function versionNewer(a,b){
  const pa=String(a).replace(/^v/i,"").split(".").map(n=>parseInt(n,10)||0);
  const pb=String(b).replace(/^v/i,"").split(".").map(n=>parseInt(n,10)||0);
@@ -1464,7 +1627,7 @@ $("wizDemo")?.addEventListener("click",()=>{
   toast("已进入演示模式：所有生成效果都可体验，但这份假配置不能真的连接。要正式使用请注册或导入你自己的 config.json。","warning","演示模式");
  }catch(e){toast("演示模式加载失败："+String((e&&e.message)||e),"error","演示模式");}
 });
-["fmtNative","fmtClash","fmtShadowrocket","fmtSingbox","fmtVless"].forEach(id=>$(id)?.addEventListener("click",()=>wizSet(2)));
+["fmtNative","fmtClash","fmtShadowrocket","fmtSingbox","fmtVless","fmtXray","fmtHiddify"].forEach(id=>$(id)?.addEventListener("click",()=>wizSet(2)));
 ["downloadMain","copyMain"].forEach(id=>$(id)?.addEventListener("click",()=>wizSet(3)));
 function parseSniList(){
  if(!$("sniRotate")?.checked)return [];
@@ -1473,6 +1636,24 @@ function parseSniList(){
 }
 $("sniRotate")?.addEventListener("change",e=>{
  $("sniCandidatesWrap")?.classList.toggle("hidden",!e.target.checked);
+ $("sniRotateModeWrap")?.classList.toggle("hidden",!e.target.checked);
+});
+$("thirdPartyEnabled")?.addEventListener("change",async e=>{
+ if(e.target.checked){
+  const ok=confirm("⚠️ 第三方端点由网友投稿、非 Cloudflare 官方，流量会经过第三方服务器，有隐私安全风险，只建议有需要时开启。\n\n确定开启吗？");
+  if(!ok){e.target.checked=false;syncConditional();return;}
+  syncConditional();
+  await loadThirdPartyPool();
+  markDirty("thirdPartyEnabled",true);
+ }else{
+  thirdPartyPool=[];
+  syncConditional();updateEstimate();
+  markDirty("thirdPartyEnabled",true);
+ }
+});
+$("thirdPartySubUrl")?.addEventListener("change",async ()=>{
+ markDirty("thirdPartySubUrl",true);
+ if($("thirdPartyEnabled")?.checked)await loadThirdPartyPool();
 });
 function buildDiagnostics(){
  const o=(()=>{try{return opts();}catch{return null;}})();
@@ -1531,9 +1712,9 @@ function renderSubImportLinks(url){
  const set=(id,href,show)=>{const el=$(id);if(!el)return;el.classList.toggle("hidden",!show);if(show)el.href=href;};
  set("importClash",`clash://install-config?url=${encodeURIComponent(url)}#${name}`,currentFormat==="clash");
  set("importShadowrocket",`sub://${b64}`,currentFormat==="clash"||currentFormat==="shadowrocket");
- set("importSingbox",`sing-box://import-remote-profile?url=${encodeURIComponent(url)}#${name}`,currentFormat==="singbox");
- set("importV2rayNG",`v2rayng://install-sub/?url=${encodeURIComponent(b64)}`,currentFormat==="clash");
- row.classList.toggle("hidden",!(currentFormat==="clash"||currentFormat==="shadowrocket"||currentFormat==="singbox"));
+ set("importSingbox",`sing-box://import-remote-profile?url=${encodeURIComponent(url)}#${name}`,currentFormat==="singbox"||currentFormat==="hiddify");
+ set("importV2rayNG",`v2rayng://install-sub/?url=${encodeURIComponent(b64)}`,currentFormat==="clash"||currentFormat==="xray");
+ row.classList.toggle("hidden",!(currentFormat==="clash"||currentFormat==="shadowrocket"||currentFormat==="singbox"||currentFormat==="xray"||currentFormat==="hiddify"));
 }
 function restoreMsg(t,err){const m=$("permRestoreMsg");if(!m)return;m.textContent=t;m.style.color=err?"#ff9c9c":"";m.classList.remove("hidden");}
 $("permRestoreBtn")?.addEventListener("click",async()=>{
@@ -1626,10 +1807,20 @@ function parseChainProxy(){
  if(!host||!port)return null;
  return {type:$("chainType")?.value==="socks5"?"socks5":"http",host,port,user:($("chainUser")?.value||"").trim(),pass:$("chainPass")?.value||""};
 }
+function poolAgeText(updatedAt){
+ const t=Date.parse(String(updatedAt||""));
+ if(!Number.isFinite(t))return "";
+ const days=Math.max(0,Math.floor((Date.now()-t)/86400000));
+ return `（更新于 ${updatedAt}，距今 ${days} 天${days>30?"，池子较旧请留意":""}）`;
+}
 function setPoolStatus(remote,updatedAt){
  const el=$("poolStatus");if(!el)return;
- el.textContent=remote?`端点池：远程清单${updatedAt?`（更新于 ${updatedAt}）`:""}，已覆盖内置池。`:"端点池：内置（远程清单读取失败或尚未发布，已自动回退）。";
+ el.textContent=remote?`端点池：远程清单${poolAgeText(updatedAt)}，已覆盖内置池。`:"端点池：内置（远程清单读取失败或尚未发布，已自动回退）。";
 }
+const ENDPOINT_SUB_URLS={
+ ipv4:"https://cdn.jsdelivr.net/gh/KJGX66F/usque-custom-pro@main/endpoints-warp-ipv4.txt",
+ ipv6:"https://cdn.jsdelivr.net/gh/KJGX66F/usque-custom-pro@main/endpoints-warp-ipv6.txt"
+};
 async function loadRemotePool(){
  const poolUrls=[
   "https://raw.githubusercontent.com/KJGX66F/usque-custom-pro/main/endpoints.json",
@@ -1807,12 +1998,17 @@ $("copyMain").addEventListener("click",()=>copyText($("mainOutput").value,$("cop
 $("downloadMain").addEventListener("click",()=>{
  if(currentFormat==="native")download("usque-config.json",$("mainOutput").value,"application/json");
  if(currentFormat==="clash")download("masque-clash-smart.yaml",$("mainOutput").value,"text/yaml");
- if(currentFormat==="shadowrocket")download("masque-shadowrocket.yaml",$("mainOutput").value,"text/yaml");
+ if(currentFormat==="shadowrocket")download("masque-shadowrocket.txt",$("mainOutput").value,"text/plain");
  if(currentFormat==="singbox")download("sing-box-usque.json",$("mainOutput").value,"application/json");
+ if(currentFormat==="xray")download("masque-xray.json",$("mainOutput").value,"application/json");
+ if(currentFormat==="hiddify")download("masque-hiddify.json",$("mainOutput").value,"application/json");
  if(currentFormat==="vless")download("usque-vless-local.txt",$("mainOutput").value,"text/plain");
 });
 $("downloadHelper").addEventListener("click",()=>{if(currentFormat==="vless"&&helperText)download("usque-vless-bridge.json",helperText,"application/json")});
 $("downloadVlessBat").addEventListener("click",()=>{if(currentFormat==="vless")download("start-usque-vless-windows.bat",buildVlessWindowsBat(),"text/plain")});
+
+$("copyEndpointSub4")?.addEventListener("click",()=>copyText(ENDPOINT_SUB_URLS.ipv4,$("copyEndpointSub4")));
+$("copyEndpointSub6")?.addEventListener("click",()=>copyText(ENDPOINT_SUB_URLS.ipv6,$("copyEndpointSub6")));
 
 $("downloadEgressScanner").addEventListener("click",()=>{
   window.location.href="./warp-egress-selector.py?v=65";

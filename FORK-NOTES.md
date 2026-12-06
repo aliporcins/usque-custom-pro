@@ -1,6 +1,6 @@
 # Fork notes (aliporcins)
 
-Personal fork of KJGX66F/usque-custom-pro (v6.29), self-hosted WARP/MASQUE converter.
+Personal fork of KJGX66F/usque-custom-pro (v6.30), self-hosted WARP/MASQUE converter.
 
 - Upstream: https://github.com/KJGX66F/usque-custom-pro
 - Deploy: Cloudflare Pages project `warp-converter`, GitHub-connected, root dir `pages/`, production branch `main`.
