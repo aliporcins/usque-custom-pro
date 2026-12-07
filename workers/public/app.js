@@ -164,7 +164,7 @@ function parseUsque(text){
 }
 function enableOutputs(){
  $("subQrArea")?.classList.remove("hidden");
- ["fmtNative","fmtClash","fmtShadowrocket","fmtSingbox","fmtVless","fmtXray","fmtHiddify"].forEach(id=>$(id).disabled=false);
+ ["fmtNative","fmtClash","fmtShadowrocket","fmtSingbox","fmtVless","fmtXray","fmtHiddify","fmtAwg"].forEach(id=>$(id).disabled=false);
  ["downloadOriginal","showNative","copyNative","downloadNative2"].forEach(id=>$(id).disabled=false);
 }
 function nativeLoaded(label){
@@ -1291,6 +1291,49 @@ function buildVlessBridge(){
 }
 function vlessUri(){return `vless://${bridgeUuid}@127.0.0.1:2081?encryption=none&type=tcp#Usque-WARP-Local-Bridge`}
 
+// AmneziaWG：标准 WireGuard.conf + 混淆参数（Jc/Jmin/Jmax/S1/S2/H1-H4）。
+// 默认值取社区常用值（Hiddify 文档）：Jc=4 Jmin=40 Jmax=70 S1=15 S2=25
+// H1=1111111 H2=2222222 H3=3333333 H4=4444444。
+// 注意：S1/S2/H1-H4 必须与服务端完全一致，否则握手失败；Cloudflare
+// WARP 是标准 WireGuard（无混淆），用默认值连 WARP 会失败——直连 WARP
+// 请点「纯 WireGuard（直连 WARP）」把参数置为 Jc=0/S1=0/H1=1/H2=2/H3=3/H4=4。
+const AWG_DEFAULTS={jc:4,jmin:40,jmax:70,s1:15,s2:25,h1:1111111,h2:2222222,h3:3333333,h4:4444444};
+const AWG_PLAIN={jc:0,jmin:0,jmax:0,s1:0,s2:0,h1:1,h2:2,h3:3,h4:4};
+function awgParams(){
+ const read=(id,def)=>{const el=$(id);if(!el)return def;const v=Number(el.value);return Number.isFinite(v)?Math.max(0,Math.floor(v)):def;};
+ return {jc:read("awgJc",AWG_DEFAULTS.jc),jmin:read("awgJmin",AWG_DEFAULTS.jmin),jmax:read("awgJmax",AWG_DEFAULTS.jmax),s1:read("awgS1",AWG_DEFAULTS.s1),s2:read("awgS2",AWG_DEFAULTS.s2),h1:read("awgH1",AWG_DEFAULTS.h1),h2:read("awgH2",AWG_DEFAULTS.h2),h3:read("awgH3",AWG_DEFAULTS.h3),h4:read("awgH4",AWG_DEFAULTS.h4)};
+}
+function buildAwg(){
+ const o=opts(),ips=innerIps(),p=awgParams();
+ const pairs=connectionPairs();
+ const pair=pairs.length?pairs[0]:[source?.endpoint_v4||"162.159.198.2",443];
+ const host=isV6(pair[0])?`[${pair[0]}]:${pair[1]}`:`${pair[0]}:${pair[1]}`;
+ const addr=[ips.v4,ips.v6].filter(Boolean).join(", ");
+ const dns=selectedDns().join(", ");
+ const L=[];
+ L.push("[Interface]");
+ L.push(`PrivateKey = ${source.private_key}`);
+ if(addr)L.push(`Address = ${addr}`);
+ if(dns)L.push(`DNS = ${dns}`);
+ L.push(`MTU = ${o.mtu}`);
+ L.push(`Jc = ${p.jc}`);
+ L.push(`Jmin = ${p.jmin}`);
+ L.push(`Jmax = ${p.jmax}`);
+ L.push(`S1 = ${p.s1}`);
+ L.push(`S2 = ${p.s2}`);
+ L.push(`H1 = ${p.h1}`);
+ L.push(`H2 = ${p.h2}`);
+ L.push(`H3 = ${p.h3}`);
+ L.push(`H4 = ${p.h4}`);
+ L.push("");
+ L.push("[Peer]");
+ L.push(`PublicKey = ${pemBody(source.endpoint_pub_key)}`);
+ L.push("AllowedIPs = 0.0.0.0/0, ::/0");
+ L.push(`Endpoint = ${host}`);
+ L.push("PersistentKeepalive = 25");
+ return L.join("\n")+"\n";
+}
+
 function buildVlessWindowsBat(){
  return `@echo off
 chcp 65001 >nul
@@ -1347,7 +1390,7 @@ function setFormat(fmt){
  if(!source)return;
  currentFormat=fmt;helperText="";resetSubQr();updateSubNativeWarn();
  document.querySelectorAll(".format-card").forEach(x=>x.classList.remove("active"));
- ({native:"fmtNative",clash:"fmtClash",shadowrocket:"fmtShadowrocket",singbox:"fmtSingbox",vless:"fmtVless",xray:"fmtXray",hiddify:"fmtHiddify"}[fmt]&&$(({native:"fmtNative",clash:"fmtClash",shadowrocket:"fmtShadowrocket",singbox:"fmtSingbox",vless:"fmtVless",xray:"fmtXray",hiddify:"fmtHiddify"})[fmt]).classList.add("active"));
+ ({native:"fmtNative",clash:"fmtClash",shadowrocket:"fmtShadowrocket",singbox:"fmtSingbox",vless:"fmtVless",xray:"fmtXray",hiddify:"fmtHiddify",awg:"fmtAwg"}[fmt]&&$(({native:"fmtNative",clash:"fmtClash",shadowrocket:"fmtShadowrocket",singbox:"fmtSingbox",vless:"fmtVless",xray:"fmtXray",hiddify:"fmtHiddify",awg:"fmtAwg"})[fmt]).classList.add("active"));
  $("downloadHelper").className="hidden";$("downloadVlessBat").className="hidden";$("runGuide").className="run-guide hidden";hideNotice();
 
  if(fmt==="native"){
@@ -1373,6 +1416,10 @@ function setFormat(fmt){
  if(fmt==="hiddify"){
   $("outputTitle").textContent="Hiddify MASQUE 配置";$("outputDesc").textContent=`${connectionPairs().length} 个 MASQUE 节点；仅适用 Hiddify v5.5.5+。`;
   $("mainOutput").value=buildHiddify();setNotice("<b>Hiddify v5.5.5+：</b>仅适用 Hiddify v5.5.5 之后的新版本。","ok");
+ }
+ if(fmt==="awg"){
+  $("outputTitle").textContent="AmneziaWG（WireGuard + 混淆）";$("outputDesc").textContent="标准 WireGuard.conf + Jc/Jmin/Jmax/S1/S2/H1-H4，可直接导入 AmneziaWG 客户端。";
+  $("mainOutput").value=buildAwg();setNotice("<b>AmneziaWG：</b>混淆参数 S1/S2/H1-H4 必须与服务端完全一致，否则连不上。Cloudflare WARP 是标准 WireGuard（无混淆），用默认混淆值连 WARP 会失败——直连 WARP 请点下方「纯 WireGuard（直连 WARP）」把参数置为 Jc=0、S1=0、H1=1、H2=2、H3=3、H4=4。","ok");
  }
  if(fmt==="singbox"){
   $("outputTitle").textContent="sing-box 官方版兼容配置";$("outputDesc").textContent="sing-box → 本机 Usque SOCKS5 → WARP MASQUE。";
@@ -1580,6 +1627,8 @@ $("fmtSingbox").addEventListener("click",()=>{try{setFormat("singbox");toast("si
 $("fmtVless").addEventListener("click",()=>{try{setFormat("vless");toast("VLESS 本地桥接配置已生成。","success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
 $("fmtXray").addEventListener("click",()=>{try{setFormat("xray");toast(`Xray 配置已生成，共 ${connectionPairs().length} 个节点。`,"success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
 $("fmtHiddify").addEventListener("click",()=>{try{setFormat("hiddify");toast(`Hiddify 配置已生成，共 ${connectionPairs().length} 个节点。`,"success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
+$("fmtAwg").addEventListener("click",()=>{try{setFormat("awg");toast("AmneziaWG 配置已生成，可直接导入 AmneziaWG 客户端。","success","格式已生成")}catch(e){toast(e.message,"error","生成失败")}});
+$("awgPlainPreset")?.addEventListener("click",()=>{for(const [id,v] of Object.entries({awgJc:AWG_PLAIN.jc,awgJmin:AWG_PLAIN.jmin,awgJmax:AWG_PLAIN.jmax,awgS1:AWG_PLAIN.s1,awgS2:AWG_PLAIN.s2,awgH1:AWG_PLAIN.h1,awgH2:AWG_PLAIN.h2,awgH3:AWG_PLAIN.h3,awgH4:AWG_PLAIN.h4}))$(id).value=v;if(currentFormat==="awg")setFormat("awg");toast("已设为纯 WireGuard 参数（Jc=0、S1=0、H1=1、H2=2、H3=3、H4=4），可直连 WARP。","success","AmneziaWG 参数已重置")});
 const PANEL_VERSION="6.30";
 function versionNewer(a,b){
  const pa=String(a).replace(/^v/i,"").split(".").map(n=>parseInt(n,10)||0);
@@ -2002,6 +2051,7 @@ $("downloadMain").addEventListener("click",()=>{
  if(currentFormat==="singbox")download("sing-box-usque.json",$("mainOutput").value,"application/json");
  if(currentFormat==="xray")download("masque-xray.json",$("mainOutput").value,"application/json");
  if(currentFormat==="hiddify")download("masque-hiddify.json",$("mainOutput").value,"application/json");
+ if(currentFormat==="awg")download("warp-awg.conf",$("mainOutput").value,"text/plain");
  if(currentFormat==="vless")download("usque-vless-local.txt",$("mainOutput").value,"text/plain");
 });
 $("downloadHelper").addEventListener("click",()=>{if(currentFormat==="vless"&&helperText)download("usque-vless-bridge.json",helperText,"application/json")});

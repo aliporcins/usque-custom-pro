@@ -494,6 +494,56 @@
       </label>
 
       <label>
+        <span>AmneziaWG · Jc（junk 包数量）</span>
+        <input id="awgJc" type="number" min="0" max="128" value="4">
+      </label>
+
+      <label>
+        <span>AmneziaWG · Jmin（junk 包最小字节）</span>
+        <input id="awgJmin" type="number" min="0" max="1280" value="40">
+      </label>
+
+      <label>
+        <span>AmneziaWG · Jmax（junk 包最大字节）</span>
+        <input id="awgJmax" type="number" min="0" max="1280" value="70">
+      </label>
+
+      <label>
+        <span>AmneziaWG · S1（握手发起填充）</span>
+        <input id="awgS1" type="number" min="0" max="150" value="15">
+      </label>
+
+      <label>
+        <span>AmneziaWG · S2（握手响应填充）</span>
+        <input id="awgS2" type="number" min="0" max="150" value="25">
+      </label>
+
+      <label>
+        <span>AmneziaWG · H1（握手发起包头）</span>
+        <input id="awgH1" type="number" min="0" value="1111111">
+      </label>
+
+      <label>
+        <span>AmneziaWG · H2（握手响应包头）</span>
+        <input id="awgH2" type="number" min="0" value="2222222">
+      </label>
+
+      <label>
+        <span>AmneziaWG · H3（Cookie 回复包头）</span>
+        <input id="awgH3" type="number" min="0" value="3333333">
+      </label>
+
+      <label>
+        <span>AmneziaWG · H4（传输数据包头）</span>
+        <input id="awgH4" type="number" min="0" value="4444444">
+      </label>
+
+      <div class="ai-note" style="grid-column:1/-1">
+        <b>AmneziaWG 混淆参数：</b>S1/S2/H1-H4 必须与服务端完全一致，否则连不上。Cloudflare WARP 是标准 WireGuard（无混淆），用上面默认值连 WARP 会失败。
+        <button id="awgPlainPreset" class="preset" type="button">纯 WireGuard（直连 WARP）</button>
+      </div>
+
+      <label>
         <span>握手超时</span>
         <select id="handshakeTimeout">
           <option value="5">5 秒（推荐）</option>
@@ -821,6 +871,9 @@
       </button>
       <button id="fmtHiddify" class="format-card" disabled>
         <span class="format-icon">🛡️</span><strong>Hiddify</strong><small>Hiddify v5.5.5+</small>
+      </button>
+      <button id="fmtAwg" class="format-card" disabled>
+        <span class="format-icon">🌀</span><strong>AmneziaWG</strong><small>WireGuard.conf + 混淆参数</small>
       </button>
     </div>
 

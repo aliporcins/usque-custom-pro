@@ -227,7 +227,8 @@ const SUB_FORMATS = {
   clash: { type: "text/yaml; charset=UTF-8", filename: "masque-clash-smart.yaml" },
   shadowrocket: { type: "text/yaml; charset=UTF-8", filename: "masque-shadowrocket.yaml" },
   singbox: { type: "application/json; charset=UTF-8", filename: "sing-box-usque.json" },
-  vless: { type: "text/plain; charset=UTF-8", filename: "usque-vless-local.txt" }
+  vless: { type: "text/plain; charset=UTF-8", filename: "usque-vless-local.txt" },
+  awg: { type: "text/plain; charset=UTF-8", filename: "warp-awg.conf" }
 };
 
 function subToken() {
