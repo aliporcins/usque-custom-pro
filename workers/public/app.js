@@ -1303,6 +1303,32 @@ function awgParams(){
  const read=(id,def)=>{const el=$(id);if(!el)return def;const v=Number(el.value);return Number.isFinite(v)?Math.max(0,Math.floor(v)):def;};
  return {jc:read("awgJc",AWG_DEFAULTS.jc),jmin:read("awgJmin",AWG_DEFAULTS.jmin),jmax:read("awgJmax",AWG_DEFAULTS.jmax),s1:read("awgS1",AWG_DEFAULTS.s1),s2:read("awgS2",AWG_DEFAULTS.s2),h1:read("awgH1",AWG_DEFAULTS.h1),h2:read("awgH2",AWG_DEFAULTS.h2),h3:read("awgH3",AWG_DEFAULTS.h3),h4:read("awgH4",AWG_DEFAULTS.h4)};
 }
+// AmneziaWG 参数范围校验（应用时显式报错，绝不静默改写）。
+// Jc 0–128；Jmin/Jmax 0–1280（junk 包字节数）；S1/S2 0–1500（握手填充字节数）；
+// H1–H4 为 32 位无符号包头魔数 0–4294967295。返回 null 表示通过，否则返回报错文案。
+const AWG_RANGES=[
+ {id:"awgJc",name:"Jc",min:0,max:128},
+ {id:"awgJmin",name:"Jmin",min:0,max:1280},
+ {id:"awgJmax",name:"Jmax",min:0,max:1280},
+ {id:"awgS1",name:"S1",min:0,max:1500},
+ {id:"awgS2",name:"S2",min:0,max:1500},
+ {id:"awgH1",name:"H1",min:0,max:4294967295},
+ {id:"awgH2",name:"H2",min:0,max:4294967295},
+ {id:"awgH3",name:"H3",min:0,max:4294967295},
+ {id:"awgH4",name:"H4",min:0,max:4294967295},
+];
+function validateAwgParams(){
+ for(const r of AWG_RANGES){
+  const el=$(r.id);if(!el)continue;
+  const raw=String(el.value).trim();
+  if(!/^\d+$/.test(raw))return `AmneziaWG 参数 ${r.name} 不是有效的非负整数，请输入 ${r.min}–${r.max} 之间的整数。`;
+  const v=Number(raw);
+  if(v<r.min||v>r.max)return `AmneziaWG 参数 ${r.name} 超出范围：请输入 ${r.min}–${r.max} 之间的整数（当前为 ${raw}）。`;
+ }
+ const jmin=Number($("awgJmin").value),jmax=Number($("awgJmax").value);
+ if(jmin>jmax)return `AmneziaWG 参数 Jmin（${jmin}）不能大于 Jmax（${jmax}），请调整后再应用。`;
+ return null;
+}
 function buildAwg(){
  const o=opts(),ips=innerIps(),p=awgParams();
  const pairs=connectionPairs();
@@ -1418,6 +1444,7 @@ function setFormat(fmt){
   $("mainOutput").value=buildHiddify();setNotice("<b>Hiddify v5.5.5+：</b>仅适用 Hiddify v5.5.5 之后的新版本。","ok");
  }
  if(fmt==="awg"){
+  const adv=document.querySelector("details.advanced-settings");if(adv)adv.open=true;
   $("outputTitle").textContent="AmneziaWG（WireGuard + 混淆）";$("outputDesc").textContent="标准 WireGuard.conf + Jc/Jmin/Jmax/S1/S2/H1-H4，可直接导入 AmneziaWG 客户端。";
   $("mainOutput").value=buildAwg();setNotice("<b>AmneziaWG：</b>混淆参数 S1/S2/H1-H4 必须与服务端完全一致，否则连不上。Cloudflare WARP 是标准 WireGuard（无混淆），用默认混淆值连 WARP 会失败——直连 WARP 请点下方「纯 WireGuard（直连 WARP）」把参数置为 Jc=0、S1=0、H1=1、H2=2、H3=3、H4=4。","ok");
  }
@@ -1530,6 +1557,9 @@ function resetRecommended(){
  $("freeEgressEnabled").checked=true;$("freeUseWarp").checked=true;$("freeScope").value="ai-streaming";$("freeProtocolMode").value="stable";$("freeMultiSource").checked=true;$("freeCustomSources").value="";
  $("freeUS").checked=true;$("freeJP").checked=true;$("freeSG").checked=true;$("freeHK").checked=false;$("freeTW").checked=false;$("freeKR").checked=false;
  $("customIpRoutingEnabled").checked=false;$("customIpRoutingRules").value="";
+ $("awgJc").value=AWG_DEFAULTS.jc;$("awgJmin").value=AWG_DEFAULTS.jmin;$("awgJmax").value=AWG_DEFAULTS.jmax;
+ $("awgS1").value=AWG_DEFAULTS.s1;$("awgS2").value=AWG_DEFAULTS.s2;$("awgH1").value=AWG_DEFAULTS.h1;
+ $("awgH2").value=AWG_DEFAULTS.h2;$("awgH3").value=AWG_DEFAULTS.h3;$("awgH4").value=AWG_DEFAULTS.h4;
  syncConditional();updateEstimate();updateFreeEgressHint();updateCustomIpRoutingHint();
 }
 function preset(name){
@@ -1591,6 +1621,10 @@ $("presetH2").addEventListener("click",()=>preset("h2"));
 $("resetSettings").addEventListener("click",()=>{resetRecommended();settingsDirty=true;setSettingsState("dirty","已恢复推荐设置，点击“应用设置并重新生成”后生效");toast("所有高级设置已恢复为推荐值。","success","恢复成功")});
 $("applySettings").addEventListener("click",()=>{
  if(!source){setStatus("请先注册或导入 config.json","error");setSettingsState("error","应用失败：尚未加载原生 config.json");toast("请先注册 Usque 或导入已有 config.json。","error","无法应用设置");return}
+ if(currentFormat==="awg"){
+  const awgErr=validateAwgParams();
+  if(awgErr){setSettingsState("error","应用失败："+awgErr);toast(awgErr,"error","参数校验失败");return;}
+ }
  try{
   const target=currentFormat==="native"?"clash":currentFormat;setFormat(target);
   const n=connectionPairs().length,targetCount=targetNodeCount();settingsDirty=false;
