@@ -102,6 +102,16 @@
       <span class="dot"></span><span>等待开始</span>
     </div>
     <div id="regSummary" class="summary hidden"></div>
+    <div class="zt-panel">
+      <h3>🏢 Zero Trust 账号（自备）</h3>
+      <p>Zero Trust 不能代注册：先在 Cloudflare 建好团队并把设备隧道协议设为 MASQUE，再打开团队注册页登录拿到 token（约 60 秒有效），用 Usque <code>register --jwt &lt;token&gt;</code> 生成 config.json 后导入上方。导入后点下面预设，端点用 config 原始 Endpoint、SNI 自动换成 <code>zt-masque.cloudflareclient.com</code>。</p>
+      <div class="row tight">
+        <label class="zt-team"><span>团队名</span><input id="ztTeam" placeholder="your-team" autocomplete="off"></label>
+        <button id="ztOpenEnroll" type="button">打开团队注册页</button>
+        <button id="presetZt2" type="button">套用 Zero Trust 预设</button>
+      </div>
+      <p class="accounts-note" id="ztHint">团队注册页：https://&lt;团队名&gt;.cloudflareaccess.com/warp</p>
+    </div>
   </section>
 
   <!-- STEP 2 -->
@@ -152,6 +162,40 @@
       </div>
     </div>
 
+
+    <div class="ui-mode-row">
+      <button id="uiModeSimple" class="preset active" type="button">简单模式</button>
+      <button id="uiModeAdvanced" class="preset" type="button">高级模式</button>
+      <span class="accounts-note">简单模式只留账号、端点、端口和生成；其余都在高级设置里，切换不丢已填值。</span>
+    </div>
+    <div id="simpleFlow" class="simple-flow">
+      <div class="sf-step"><span class="sf-num">1</span><div><b>选客户端</b>
+        <div class="sf-clients">
+          <button type="button" class="sf-client active" data-fmt="clash">⚡ Clash / Mihomo</button>
+          <button type="button" class="sf-client" data-fmt="shadowrocket">🚀 小火箭</button>
+          <button type="button" class="sf-client" data-fmt="singbox">🧩 sing-box</button>
+          <button type="button" class="sf-client" data-fmt="xray">🌀 Xray</button>
+          <button type="button" class="sf-client" data-fmt="hiddify">🛡️ Hiddify</button>
+        </div>
+        <div class="sf-account">
+          <button type="button" id="sfNormal" class="sf-client active">普通 WARP（默认）</button>
+          <button type="button" id="sfZt" class="sf-client">🏢 Zero Trust</button>
+        </div>
+      </div></div>
+      <div class="sf-step"><span class="sf-num">2</span><div><b>一键生成</b>
+        <p class="accounts-note">端点、端口、DNS 已自动选好推荐值，不用填任何东西。还没账号会先带你去注册（勾一下同意即可）。</p>
+        <button type="button" id="sfGenerate" class="primary big sf-generate">✨ 一键生成配置</button>
+      </div></div>
+      <div class="sf-step"><span class="sf-num">3</span><div><b>复制或扫码</b>
+        <div class="row tight">
+          <button type="button" id="sfCopy">📋 复制配置</button>
+          <button type="button" id="sfQr">📱 扫码订阅</button>
+          <button type="button" id="sfDownload">⬇️ 下载文件</button>
+        </div>
+      </div></div>
+    </div>
+    <div id="simpleCore" class="simple-core"></div>
+    <p class="accounts-note ipv6-note">IPv6 说明：内层 IPv6 随所选端点和 DNS 自动配置；客户端和设备里若没开 IPv6，需要在客户端设置中手动开启（或关掉只用 IPv4），否则 v6 节点连不上。</p>
 
     <div class="free-egress-panel">
       <div class="free-egress-head">
@@ -288,10 +332,11 @@
       <button id="presetIpv6" class="preset" type="button">IPv6 优先</button>
       <button id="presetAll" class="preset" type="button">全节点测速</button>
       <button id="presetH2" class="preset" type="button">H2 备用</button>
+      <button id="presetZt" class="preset" type="button">🏢 Zero Trust</button>
     </div>
 
     <div class="settings-grid">
-      <label>
+      <label id="endpointLabel">
         <span>端点 IPv4/6</span>
         <select id="endpointPreset">
           <option value="auto-curated">IPv4 + IPv6 多端点自动选择（推荐）</option>
@@ -321,7 +366,7 @@
       <div id="thirdPartyWarn" class="hidden">⚠️ 第三方端点由网友投稿、非 Cloudflare 官方，流量会经过第三方服务器，有隐私安全风险，只建议有需要时开启。来源：masque.pages.dev 公布的订阅列表。</div>
       <label id="thirdPartySubWrap" class="hidden"><span>三方端点订阅链接</span><input id="thirdPartySubUrl" value="https://masque.pages.dev/endpoint/3rd/warp-ipv4.txt,https://masque.pages.dev/endpoint/3rd/warp-ipv6.txt"></label>
 
-      <label>
+      <label id="portLabel">
         <span>端口</span>
         <select id="portPreset">
           <option value="recommended">随机组合 500/4500/8095/443（推荐）</option>

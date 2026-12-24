@@ -1618,6 +1618,93 @@ $("presetIpv4").addEventListener("click",()=>preset("ipv4"));
 $("presetIpv6").addEventListener("click",()=>preset("ipv6"));
 $("presetAll").addEventListener("click",()=>preset("all"));
 $("presetH2").addEventListener("click",()=>preset("h2"));
+// Zero Trust preset + simple/advanced UI mode (fork customization)
+function applyZtPreset(){
+  $("endpointPreset").value="source-auto";
+  $("sniPreset").value="zt-masque.cloudflareclient.com";
+  $("portPreset").value="recommended";
+  if($("networkMode"))$("networkMode").value="quic";
+  document.querySelectorAll(".preset").forEach(x=>x.classList.remove("active"));
+  $("presetZt")?.classList.add("active");
+  syncConditional();updateEstimate();settingsDirty=true;
+  setSettingsState("dirty","Zero Trust 预设已载入（原始端点 + zt-masque SNI），点击“应用设置并重新生成”后生效");
+  toast("已套用 Zero Trust 预设：端点用 config 原始 Endpoint，SNI 为 zt-masque.cloudflareclient.com。","info","Zero Trust");
+}
+$("presetZt")?.addEventListener("click",applyZtPreset);
+$("presetZt2")?.addEventListener("click",applyZtPreset);
+$("ztOpenEnroll")?.addEventListener("click",()=>{
+  const team=String($("ztTeam")?.value||"").trim().toLowerCase().replace(/\.cloudflareaccess\.com$/,"").replace(/[^a-z0-9-]/g,"");
+  if(!team){toast("先填团队名（cloudflareaccess.com 前面那段）。","warning","Zero Trust");return}
+  window.open("https://"+team+".cloudflareaccess.com/warp","_blank","noopener");
+});
+$("ztTeam")?.addEventListener("input",()=>{
+  const team=String($("ztTeam").value||"").trim().toLowerCase().replace(/\.cloudflareaccess\.com$/,"");
+  $("ztHint").textContent="团队注册页：https://"+(team||"<团队名>")+".cloudflareaccess.com/warp";
+});
+const simpleMovable=["endpointLabel","portLabel"];
+const simpleHomes={};
+function setUiMode(mode){
+  const simple=mode!=="advanced";
+  document.body.classList.toggle("simple-mode",simple);
+  $("uiModeSimple")?.classList.toggle("active",simple);
+  $("uiModeAdvanced")?.classList.toggle("active",!simple);
+  try{localStorage.setItem("warpUiMode",simple?"simple":"advanced")}catch(e){}
+  const core=$("simpleCore");
+  for(const id of simpleMovable){
+    const el=$(id); if(!el)continue;
+    if(!simpleHomes[id]){const ph=document.createComment("home-"+id);el.parentNode.insertBefore(ph,el);simpleHomes[id]=ph}
+    if(simple)core.appendChild(el);
+    else simpleHomes[id].parentNode.insertBefore(el,simpleHomes[id].nextSibling);
+  }
+  const presetRow=document.querySelector(".pro-presets");
+  if(presetRow){
+    if(!simpleHomes.presetRow){const ph=document.createComment("home-presetRow");presetRow.parentNode.insertBefore(ph,presetRow);simpleHomes.presetRow=ph}
+    if(simple)core.insertBefore(presetRow,core.firstChild);
+    else simpleHomes.presetRow.parentNode.insertBefore(presetRow,simpleHomes.presetRow.nextSibling);
+  }
+}
+$("uiModeSimple")?.addEventListener("click",()=>setUiMode("simple"));
+$("uiModeAdvanced")?.addEventListener("click",()=>setUiMode("advanced"));
+setUiMode((()=>{try{return localStorage.getItem("warpUiMode")||"simple"}catch(e){return "simple"}})());
+// Simple 3-step flow (fork customization)
+let sfFormat="clash";
+document.querySelectorAll(".sf-client[data-fmt]").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".sf-client[data-fmt]").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");sfFormat=b.dataset.fmt;
+  if(source)setFormat(sfFormat);
+}));
+$("sfNormal")?.addEventListener("click",()=>{
+  $("sfNormal").classList.add("active");$("sfZt").classList.remove("active");
+  document.querySelector(".zt-panel")?.classList.add("hidden");
+});
+$("sfZt")?.addEventListener("click",()=>{
+  $("sfZt").classList.add("active");$("sfNormal").classList.remove("active");
+  document.querySelector(".zt-panel")?.classList.remove("hidden");
+  applyZtPreset();
+  document.querySelector(".zt-panel")?.scrollIntoView({behavior:"smooth",block:"center"});
+});
+document.querySelector(".zt-panel")?.classList.add("hidden");
+$("sfGenerate")?.addEventListener("click",()=>{
+  if(!source){
+    toast("先注册一个 WARP 账号：勾选同意后点一键注册，回来再点生成。","warning","还差账号");
+    $("regTos")?.scrollIntoView({behavior:"smooth",block:"center"});
+    return;
+  }
+  try{setFormat(sfFormat);settingsDirty=false;setSettingsState("clean","当前设置已应用");
+    toast("配置已生成，点第 3 步复制或扫码即可。","success","生成完成");
+    $("outputTitle")?.scrollIntoView({behavior:"smooth",block:"center"});
+  }catch(e){toast(String((e&&e.message)||e),"error","生成失败")}
+});
+$("sfCopy")?.addEventListener("click",()=>{if(source&&currentFormat!==sfFormat)setFormat(sfFormat);copyText($("mainOutput").value,$("sfCopy"))});
+$("sfDownload")?.addEventListener("click",()=>{if(source&&currentFormat!==sfFormat)setFormat(sfFormat);$("downloadMain").click()});
+$("sfQr")?.addEventListener("click",()=>{
+  if(!source){toast("先生成配置再扫码。","warning","扫码订阅");return}
+  if(currentFormat!==sfFormat)setFormat(sfFormat);
+  $("makeSubQr")?.scrollIntoView({behavior:"smooth",block:"center"});
+  $("makeSubQr")?.click();
+});
+
+
 $("resetSettings").addEventListener("click",()=>{resetRecommended();settingsDirty=true;setSettingsState("dirty","已恢复推荐设置，点击“应用设置并重新生成”后生效");toast("所有高级设置已恢复为推荐值。","success","恢复成功")});
 $("applySettings").addEventListener("click",()=>{
  if(!source){setStatus("请先注册或导入 config.json","error");setSettingsState("error","应用失败：尚未加载原生 config.json");toast("请先注册 Usque 或导入已有 config.json。","error","无法应用设置");return}

@@ -388,3 +388,24 @@ border-color:#3fb950;
 transform:translateY(-2px);
 
 }
+
+/* Zero Trust panel + simple mode (fork customization) */
+.zt-panel{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:12px}
+.zt-panel h3{margin:0 0 6px}
+.zt-team{display:flex;align-items:center;gap:8px}
+.ui-mode-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.simple-core{display:grid;gap:10px;margin:10px 0}
+.simple-core:empty{display:none}
+body.simple-mode .free-egress-panel,body.simple-mode .chain-box,body.simple-mode .egress-advanced{display:none}
+.ipv6-note{margin:4px 0 10px}
+
+.simple-flow{display:none;gap:14px;margin:12px 0}
+body.simple-mode .simple-flow{display:grid}
+.simple-flow .sf-step{display:flex;gap:12px;align-items:flex-start;background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:20px;padding:16px}
+.sf-num{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--blue);color:#fff;font-weight:900;flex:0 0 auto}
+.sf-clients,.sf-account{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}
+.sf-client{border-radius:14px;padding:12px 16px;font-size:15px}
+.sf-client.active{background:#0d766f;border-color:#19a39a;color:#fff;box-shadow:0 6px 18px rgba(13,142,132,.35)}
+.sf-generate{font-size:17px;padding:14px 28px;border-radius:14px;margin-top:8px}
+@media (max-width:640px){.sf-client{flex:1 1 42%;padding:13px 8px}.sf-generate{width:100%}.simple-flow .sf-step{padding:13px}}
+@media (prefers-color-scheme:light){body.simple-mode .simple-flow .sf-step{box-shadow:0 8px 24px rgba(20,60,90,.08)}}
