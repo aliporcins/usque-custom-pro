@@ -1563,6 +1563,7 @@ function resetRecommended(){
  syncConditional();updateEstimate();updateFreeEgressHint();updateCustomIpRoutingHint();
 }
 function preset(name){
+ ztPresetActive=false;
  resetRecommended();
  document.querySelectorAll(".preset").forEach(x=>x.classList.remove("active"));
  if(name==="recommended")$("presetRecommended").classList.add("active");
@@ -1619,7 +1620,22 @@ $("presetIpv6").addEventListener("click",()=>preset("ipv6"));
 $("presetAll").addEventListener("click",()=>preset("all"));
 $("presetH2").addEventListener("click",()=>preset("h2"));
 // Zero Trust preset + simple/advanced UI mode (fork customization)
+let ztPresetActive=false;
+function applyNormalPreset(){
+  if(!ztPresetActive)return;
+  ztPresetActive=false;
+  $("endpointPreset").value="auto-curated";
+  $("sniPreset").value="speed.cloudflare.com";
+  $("portPreset").value="recommended";
+  if($("networkMode"))$("networkMode").value="quic";
+  document.querySelectorAll(".preset").forEach(x=>x.classList.remove("active"));
+  $("presetRecommended")?.classList.add("active");
+  syncConditional();updateEstimate();settingsDirty=true;
+  setSettingsState("dirty","已切回普通 WARP（默认端点池 + 默认 SNI），点击“应用设置并重新生成”或一键生成后生效");
+  toast("已切回普通 WARP：端点、SNI、端口、网络已恢复默认。","info","普通 WARP");
+}
 function applyZtPreset(){
+  ztPresetActive=true;
   $("endpointPreset").value="source-auto";
   $("sniPreset").value="zt-masque.cloudflareclient.com";
   $("portPreset").value="recommended";
@@ -1676,6 +1692,7 @@ document.querySelectorAll(".sf-client[data-fmt]").forEach(b=>b.addEventListener(
 $("sfNormal")?.addEventListener("click",()=>{
   $("sfNormal").classList.add("active");$("sfZt").classList.remove("active");
   document.querySelector(".zt-panel")?.classList.add("hidden");
+  applyNormalPreset();
 });
 $("sfZt")?.addEventListener("click",()=>{
   $("sfZt").classList.add("active");$("sfNormal").classList.remove("active");
@@ -1705,7 +1722,7 @@ $("sfQr")?.addEventListener("click",()=>{
 });
 
 
-$("resetSettings").addEventListener("click",()=>{resetRecommended();settingsDirty=true;setSettingsState("dirty","已恢复推荐设置，点击“应用设置并重新生成”后生效");toast("所有高级设置已恢复为推荐值。","success","恢复成功")});
+$("resetSettings").addEventListener("click",()=>{ztPresetActive=false;resetRecommended();settingsDirty=true;setSettingsState("dirty","已恢复推荐设置，点击“应用设置并重新生成”后生效");toast("所有高级设置已恢复为推荐值。","success","恢复成功")});
 $("applySettings").addEventListener("click",()=>{
  if(!source){setStatus("请先注册或导入 config.json","error");setSettingsState("error","应用失败：尚未加载原生 config.json");toast("请先注册 Usque 或导入已有 config.json。","error","无法应用设置");return}
  if(currentFormat==="awg"){
