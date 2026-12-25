@@ -657,3 +657,22 @@ a{color:#e3c98a}
   body::before{animation:none}
   .method,.preset,button,.upload-btn,.format-card{transition:none}
 }
+
+/* neumorph-20261225: 新拟态选中凸起——无边/小圆角11px/午夜灰蓝降紫，未选中平面，仅选中与主按钮双向阴影凸起 */
+
+.method,.preset,button,.upload-btn,.format-card,.sf-client,.github-btn{ background:rgba(35,43,58,.42);border:0;border-radius:11px;box-shadow:none;color:rgba(245,231,207,.72) }
+.method:hover,.preset:hover,button:hover,.upload-btn:hover,.format-card:hover,.sf-client:hover,.github-btn:hover{ background:rgba(48,59,79,.52);color:#f5e7cf;box-shadow:none;border-color:transparent;transform:none }
+.method.active,.preset.active,.format-card.active,.sf-client.active{ background:linear-gradient(145deg,#273142,#161d2a);border:0;border-radius:11px;color:#f0dcae;box-shadow:5px 5px 12px rgba(0,0,0,.55),-4px -4px 10px rgba(255,255,255,.055),inset 0 1px 0 rgba(255,255,255,.07) }
+.primary,.save-btn{ background:linear-gradient(145deg,#273142,#161d2a)!important;border:0!important;border-radius:11px;color:#f0dcae;box-shadow:5px 5px 12px rgba(0,0,0,.55),-4px -4px 10px rgba(255,255,255,.055),inset 0 1px 0 rgba(255,255,255,.07) }
+.primary{background:linear-gradient(145deg,#2b3649,#18202f)!important;color:#f0dcae!important}
+.save-btn{background:linear-gradient(145deg,#27313a,#171f24)!important;color:#d8e4c6!important}
+.primary:hover{background:linear-gradient(145deg,#323f56,#1b2436)!important}
+button:active,.method:active,.preset:active{ box-shadow:inset 3px 3px 8px rgba(0,0,0,.55),inset -3px -3px 8px rgba(255,255,255,.05) }
+.file-pill{border:0;border-radius:10px;background:rgba(35,43,58,.42);box-shadow:none}
+/* moonaccent-20261225 香槟金/奶油 accent，扫粉/橙/亮色 */
+:root{accent-color:#c9a74e;color-scheme:dark}input[type=checkbox],input[type=radio],input[type=range],progress,meter{accent-color:#c9a74e}::selection{background:rgba(201,167,78,.32);color:#fbf6ea}:focus-visible{outline:2px solid rgba(201,167,78,.60);outline-offset:2px}
+:root{--bad:#c4a08e}
+.status.error,.settings-status.error,.toast.error,.custom-ip-hint.error{color:#ecd9cc;border-color:rgba(196,160,142,.55)}
+.error .dot,.settings-status.error .settings-status-dot{background:#c4a08e}
+.sub-qr-error{color:#ecd9cc}.status.ok{color:#d8e4c6}
+input[type=checkbox],input[type=radio]{accent-color:#c9a74e!important}
