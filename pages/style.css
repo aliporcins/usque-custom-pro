@@ -676,3 +676,11 @@ button:active,.method:active,.preset:active{ box-shadow:inset 3px 3px 8px rgba(0
 .error .dot,.settings-status.error .settings-status-dot{background:#c4a08e}
 .sub-qr-error{color:#ecd9cc}.status.ok{color:#d8e4c6}
 input[type=checkbox],input[type=radio]{accent-color:#c9a74e!important}
+
+/* hairline-20261225: 未选中极淡金发丝边，.active/主按钮新拟态凸起保留无边；复选框透明底+金勾 */
+.method,.preset,button,.upload-btn,.format-card,.sf-client,.github-btn,.file-pill{border:1px solid rgba(201,167,78,.22)}
+.method:hover,.preset:hover,button:hover,.upload-btn:hover,.format-card:hover,.sf-client:hover,.github-btn:hover{border-color:rgba(201,167,78,.22)}
+.method.active,.preset.active,.format-card.active,.sf-client.active,button.active{border:0}
+.primary,.save-btn{border:0!important}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:16px!important;height:16px;padding:0;margin:0 4px 0 0;background:transparent;border:1px solid rgba(201,167,78,.5);border-radius:4px;display:inline-grid;place-content:center;vertical-align:-3px;cursor:pointer;flex:0 0 auto;box-shadow:none}input[type=checkbox]::before{content:"";width:10px;height:10px;transform:scale(0);transition:transform .12s ease;background:#e6cf9a;clip-path:polygon(14% 44%,0 65%,50% 100%,100% 16%,80% 0%,43% 62%)}input[type=checkbox]:checked{background:transparent;border-color:rgba(201,167,78,.75)}input[type=checkbox]:checked::before{transform:scale(1)}input[type=checkbox]:focus-visible{outline:2px solid rgba(201,167,78,.6);outline-offset:2px}
+.terms input[type=checkbox],.switch-pro input[type=checkbox],.auto-save-row input[type=checkbox]{width:18px!important;height:18px}
